@@ -21,18 +21,54 @@ from model import PersistModel, TRANSFORM_NAMES
 
 
 class AIGCDataset(Dataset):
-    """Expects data_dir/real/*.jpg (label 0) and data_dir/aigc/*.jpg (label 1)."""
+    """Expects data_dir/real/*.jpg (label 0) and data_dir/aigc/*.jpg (label 1).
 
-    def __init__(self, data_dir: str, augment: bool = True, clip_embedder=None):
+    clip_lookup: dict mapping absolute image path -> precomputed CLIP embedding
+    (np.ndarray), as produced by clip_features.py. Required for real training;
+    if None, falls back to zero embeddings (useful only for pipeline smoke
+    tests, never for real training).
+
+    NOTE on a real design tradeoff: CLIP embeddings are precomputed once on
+    the *clean* image. Training-time augmentation still corrupts the raw
+    image tensor fed to the SRM branch and used for the classification
+    label's difficulty, but the CLIP branch always sees the clean-image
+    embedding. Recomputing CLIP on every corrupted variant live during
+    training would require a CLIP forward pass every step, which at CPU
+    speed would make training as slow as the embedding extraction itself.
+    This is a known, stated limitation for the hackathon writeup -- with
+    more compute, recomputing CLIP on the augmented image (or fine-tuning a
+    small CLIP adapter end-to-end) would let that branch also learn
+    corruption-robust behavior directly, instead of relying on the SRM
+    branch and consistency check to carry that burden.
+    """
+
+    def __init__(self, data_dir: str, augment: bool = True, clip_lookup: dict = None):
         self.items = []
         for label, sub in [(0, "real"), (1, "aigc")]:
             for ext in ("*.jpg", "*.jpeg", "*.png"):
                 for p in glob.glob(os.path.join(data_dir, sub, ext)):
-                    self.items.append((p, label))
+                    self.items.append((os.path.abspath(p), label))
         if not self.items:
             raise FileNotFoundError(f"expected {data_dir}/real/ and {data_dir}/aigc/ subfolders")
         self.augment = augment
-        self.clip_embedder = clip_embedder  # optional; if None, embeddings must be precomputed
+        self.clip_lookup = clip_lookup or {}
+
+        if clip_lookup is not None:
+            # Only train on images that actually have a precomputed embedding --
+            # this is expected, not an error, when clip_features.py was run with
+            # --max_images (a deliberate subsample) against a folder that still
+            # holds the full, unsubsampled dataset.
+            total = len(self.items)
+            self.items = [(p, l) for p, l in self.items if p in clip_lookup]
+            kept = len(self.items)
+            if kept == 0:
+                raise ValueError(
+                    f"0/{total} images in {data_dir} have a precomputed CLIP embedding. "
+                    f"Check that --data_dir matched between clip_features.py and train.py."
+                )
+            if kept < total:
+                print(f"using {kept}/{total} images that have precomputed embeddings "
+                      f"(the rest were excluded by --max_images during extraction)")
 
     def __len__(self):
         return len(self.items)
@@ -41,66 +77,115 @@ class AIGCDataset(Dataset):
         path, label = self.items[idx]
         img = Image.open(path).convert("RGB")
 
-        transform_name = "clean"
+        transform_name, severity_target = "clean", 0.0
         if self.augment:
-            before = img
-            img = random_train_augment(img)
-            transform_name = "clean" if img is before else "augmented"
+            img, transform_name, severity_target = random_train_augment(img)
 
         arr = np.asarray(img, dtype=np.float32) / 255.0
         raw_tensor = torch.from_numpy(arr).permute(2, 0, 1)
 
+        if path in self.clip_lookup:
+            clip_emb = torch.from_numpy(self.clip_lookup[path]).float()
+        else:
+            clip_emb = torch.zeros(768)  # smoke-test fallback only
+
         return {
             "raw_image": raw_tensor,
+            "clip_embedding": clip_emb,
             "label": torch.tensor(label, dtype=torch.float32),
-            "transform_idx": torch.tensor(TRANSFORM_NAMES.index("clean")),  # placeholder; see note below
+            "transform_idx": torch.tensor(TRANSFORM_NAMES.index(transform_name), dtype=torch.long),
+            "severity_target": torch.tensor(severity_target, dtype=torch.float32),
             "path": path,
         }
 
 
-def train(data_dir: str, epochs: int, augment: bool, lr: float, batch_size: int, out_dir: str):
-    """
-    NOTE: this loop expects precomputed CLIP embeddings (see clip_features.py)
-    joined in by path for speed -- recomputing CLIP on the fly every step is
-    slow. Wire `clip_lookup` to your precomputed .npz before running for real.
-    This function is structurally complete and unit-tested on synthetic
-    tensors in tests/test_pipeline_smoke.py; swap in real data + embeddings
-    to train for real.
-    """
+def load_clip_lookup(npz_path: str) -> dict:
+    """Loads a clip_features.py output .npz into a {abs_path: embedding} dict."""
+    data = np.load(npz_path, allow_pickle=True)
+    paths = data["paths"]
+    feats = data["features"]
+    return {os.path.abspath(str(p)): feats[i] for i, p in enumerate(paths)}
+
+
+def train(data_dir: str, epochs: int, augment: bool, lr: float, batch_size: int, out_dir: str,
+          clip_npz: str, val_data_dir: str = None, val_clip_npz: str = None):
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model = PersistModel().to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=lr)
     cls_loss_fn = nn.BCEWithLogitsLoss()
+    transform_loss_fn = nn.CrossEntropyLoss()
+    severity_loss_fn = nn.MSELoss()
+    # auxiliary losses are weighted down relative to the main classification
+    # loss -- they're there to make the severity/distortion estimate useful
+    # for calibration, not to compete with the primary real-vs-aigc task.
+    aux_weight = 0.3
 
-    dataset = AIGCDataset(data_dir, augment=augment)
+    print(f"loading precomputed CLIP embeddings from {clip_npz}...")
+    clip_lookup = load_clip_lookup(clip_npz)
+    dataset = AIGCDataset(data_dir, augment=augment, clip_lookup=clip_lookup)
     loader = DataLoader(dataset, batch_size=batch_size, shuffle=True)
+    print(f"training on {len(dataset)} images ({sum(1 for _, l in dataset.items if l==0)} real / "
+          f"{sum(1 for _, l in dataset.items if l==1)} aigc)")
+
+    val_loader = None
+    if val_data_dir and val_clip_npz:
+        val_lookup = load_clip_lookup(val_clip_npz)
+        val_dataset = AIGCDataset(val_data_dir, augment=False, clip_lookup=val_lookup)
+        val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False)
+        print(f"validating on {len(val_dataset)} images")
 
     os.makedirs(out_dir, exist_ok=True)
-    best_loss = float("inf")
+    best_val_loss = float("inf")
 
     for epoch in range(epochs):
         model.train()
         total_loss = 0.0
         for batch in loader:
             raw = batch["raw_image"].to(device)
+            clip_emb = batch["clip_embedding"].to(device)
             labels = batch["label"].to(device)
-            # placeholder zero embeddings until real CLIP features are wired in --
-            # replace with your precomputed lookup by batch["path"]
-            clip_dummy = torch.zeros(raw.shape[0], 1024, device=device)
+            transform_idx = batch["transform_idx"].to(device)
+            severity_target = batch["severity_target"].to(device)
 
-            out = model(clip_dummy, raw)
-            loss = cls_loss_fn(out.logit, labels)
+            out = model(clip_emb, raw)
+            cls_loss = cls_loss_fn(out.logit, labels)
+            transform_loss = transform_loss_fn(out.transform_logits, transform_idx)
+            severity_loss = severity_loss_fn(out.severity, severity_target)
+            loss = cls_loss + aux_weight * (transform_loss + severity_loss)
 
             optimizer.zero_grad()
             loss.backward()
             optimizer.step()
             total_loss += loss.item()
 
-        avg_loss = total_loss / max(len(loader), 1)
-        print(f"epoch {epoch+1}/{epochs}  loss={avg_loss:.4f}")
-        if avg_loss < best_loss:
-            best_loss = avg_loss
+        avg_train_loss = total_loss / max(len(loader), 1)
+
+        if val_loader is not None:
+            model.eval()
+            val_loss, val_correct, val_n = 0.0, 0, 0
+            with torch.no_grad():
+                for batch in val_loader:
+                    raw = batch["raw_image"].to(device)
+                    clip_emb = batch["clip_embedding"].to(device)
+                    labels = batch["label"].to(device)
+                    out = model(clip_emb, raw)
+                    val_loss += cls_loss_fn(out.logit, labels).item()
+                    preds = (torch.sigmoid(out.logit) > 0.5).float()
+                    val_correct += (preds == labels).sum().item()
+                    val_n += labels.size(0)
+            avg_val_loss = val_loss / max(len(val_loader), 1)
+            val_acc = val_correct / max(val_n, 1)
+            print(f"epoch {epoch+1}/{epochs}  train_loss={avg_train_loss:.4f}  "
+                  f"val_loss={avg_val_loss:.4f}  val_acc={val_acc:.4f}")
+            tracked_loss = avg_val_loss
+        else:
+            print(f"epoch {epoch+1}/{epochs}  train_loss={avg_train_loss:.4f}  (no val set provided)")
+            tracked_loss = avg_train_loss
+
+        if tracked_loss < best_val_loss:
+            best_val_loss = tracked_loss
             torch.save({"model_state_dict": model.state_dict()}, os.path.join(out_dir, "best.pt"))
+            print(f"  -> saved new best checkpoint to {out_dir}/best.pt")
 
     print(f"training done, best checkpoint saved to {out_dir}/best.pt")
 
@@ -108,10 +193,14 @@ def train(data_dir: str, epochs: int, augment: bool, lr: float, batch_size: int,
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--data_dir", required=True)
+    ap.add_argument("--clip_npz", required=True, help="output of clip_features.py for --data_dir")
+    ap.add_argument("--val_data_dir", default=None)
+    ap.add_argument("--val_clip_npz", default=None, help="output of clip_features.py for --val_data_dir")
     ap.add_argument("--epochs", type=int, default=20)
     ap.add_argument("--augment", action="store_true")
     ap.add_argument("--lr", type=float, default=1e-4)
     ap.add_argument("--batch_size", type=int, default=32)
     ap.add_argument("--out_dir", default="checkpoints")
     args = ap.parse_args()
-    train(args.data_dir, args.epochs, args.augment, args.lr, args.batch_size, args.out_dir)
+    train(args.data_dir, args.epochs, args.augment, args.lr, args.batch_size, args.out_dir,
+          args.clip_npz, args.val_data_dir, args.val_clip_npz)

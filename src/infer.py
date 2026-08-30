@@ -44,6 +44,7 @@ def main():
     ap.add_argument("--checkpoint", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--calibrate", default=None, help="optional thresholds.json from calibrate.py")
+    ap.add_argument("--max_images", type=int, default=None, help="optional cap, for quick tests")
     args = ap.parse_args()
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -61,9 +62,12 @@ def main():
         p for ext in ("*.jpg", "*.jpeg", "*.png")
         for p in glob.glob(os.path.join(args.image_dir, "**", ext), recursive=True)
     )
+    if args.max_images:
+        paths = paths[:args.max_images]
 
     results = []
-    for p in paths:
+    total = len(paths)
+    for i, p in enumerate(paths):
         img = Image.open(p)
         pred, severity = score_image(model, clip_embedder, img, device)
         entry = {"image_path": p, "pred": pred}
@@ -71,6 +75,8 @@ def main():
             entry["threshold_used"] = calib.threshold_for(severity)
             entry["flagged_for_review"] = abs(pred - 0.5) < 0.1  # low-confidence band
         results.append(entry)
+        if (i + 1) % 20 == 0 or (i + 1) == total:
+            print(f"{i+1}/{total} images scored")
 
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
     with open(args.out, "w") as f:

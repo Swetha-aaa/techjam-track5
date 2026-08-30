@@ -38,5 +38,7 @@ def test_sweep_covers_full_grid():
 def test_random_train_augment_runs():
     img = _dummy_image()
     for _ in range(20):
-        out = random_train_augment(img)
+        out, transform_name, severity = random_train_augment(img)
         assert out.size == img.size
+        assert transform_name == "clean" or transform_name in TRANSFORM_GRID
+        assert 0.0 <= severity <= 1.0

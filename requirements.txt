@@ -1,6 +1,6 @@
 torch>=2.1
 torchvision>=0.16
-transformers>=4.40
+open_clip_torch>=2.24
 pillow>=10.0
 numpy>=1.24
 scikit-learn>=1.3

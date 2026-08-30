@@ -1,0 +1,82 @@
+[
+  {
+    "image_path": "data/val/real\\0000 (10).jpg",
+    "pred": 0.011349369771778584
+  },
+  {
+    "image_path": "data/val/real\\0000 (2).jpg",
+    "pred": 0.0015805057482793927
+  },
+  {
+    "image_path": "data/val/real\\0000 (3).jpg",
+    "pred": 0.0027734425384551287
+  },
+  {
+    "image_path": "data/val/real\\0000 (4).jpg",
+    "pred": 0.0020567607134580612
+  },
+  {
+    "image_path": "data/val/real\\0000 (5).jpg",
+    "pred": 0.008425707928836346
+  },
+  {
+    "image_path": "data/val/real\\0000 (6).jpg",
+    "pred": 0.00013140705414116383
+  },
+  {
+    "image_path": "data/val/real\\0000 (7).jpg",
+    "pred": 3.4047538065351546e-05
+  },
+  {
+    "image_path": "data/val/real\\0000 (8).jpg",
+    "pred": 0.01762576214969158
+  },
+  {
+    "image_path": "data/val/real\\0000 (9).jpg",
+    "pred": 0.3879380524158478
+  },
+  {
+    "image_path": "data/val/real\\0000.jpg",
+    "pred": 0.004935020115226507
+  },
+  {
+    "image_path": "data/val/real\\0001 (10).jpg",
+    "pred": 0.004503736272454262
+  },
+  {
+    "image_path": "data/val/real\\0001 (2).jpg",
+    "pred": 7.102901872713119e-05
+  },
+  {
+    "image_path": "data/val/real\\0001 (3).jpg",
+    "pred": 0.6663063764572144
+  },
+  {
+    "image_path": "data/val/real\\0001 (4).jpg",
+    "pred": 4.3916545109823346e-05
+  },
+  {
+    "image_path": "data/val/real\\0001 (5).jpg",
+    "pred": 0.0006512902909889817
+  },
+  {
+    "image_path": "data/val/real\\0001 (6).jpg",
+    "pred": 0.035597946494817734
+  },
+  {
+    "image_path": "data/val/real\\0001 (7).jpg",
+    "pred": 0.000899063830729574
+  },
+  {
+    "image_path": "data/val/real\\0001 (8).jpg",
+    "pred": 0.008999268524348736
+  },
+  {
+    "image_path": "data/val/real\\0001 (9).jpg",
+    "pred": 0.00114041892811656
+  },
+  {
+    "image_path": "data/val/real\\0001.jpg",
+    "pred": 0.0007480596541427076
+  }
+]

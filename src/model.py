@@ -30,7 +30,7 @@ class PersistOutput:
 
 
 class PersistModel(nn.Module):
-    def __init__(self, clip_dim: int = 1024, srm_feat_dim: int = 128, fusion_dim: int = 256):
+    def __init__(self, clip_dim: int = 768, srm_feat_dim: int = 128, fusion_dim: int = 256):
         super().__init__()
         self.srm = SRMBranch(feat_dim=srm_feat_dim)
 

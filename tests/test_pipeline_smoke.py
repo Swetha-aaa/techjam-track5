@@ -9,8 +9,8 @@ from calibrate import calibrate_thresholds, CalibrationTable, BUCKET_NAMES
 
 
 def test_model_forward_pass_shapes():
-    model = PersistModel(clip_dim=1024)
-    clip_emb = torch.rand(4, 1024)
+    model = PersistModel(clip_dim=768)
+    clip_emb = torch.rand(4, 768)
     raw_img = torch.rand(4, 3, 64, 64)
     out = model(clip_emb, raw_img)
 
@@ -21,9 +21,9 @@ def test_model_forward_pass_shapes():
 
 
 def test_model_is_trainable_one_step():
-    model = PersistModel(clip_dim=1024)
+    model = PersistModel(clip_dim=768)
     opt = torch.optim.Adam(model.parameters(), lr=1e-3)
-    clip_emb = torch.rand(8, 1024)
+    clip_emb = torch.rand(8, 768)
     raw_img = torch.rand(8, 3, 32, 32)
     labels = torch.randint(0, 2, (8,)).float()
 

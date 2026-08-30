@@ -94,6 +94,20 @@ APPLY_FN: dict[str, Callable[[Image.Image, float], Image.Image]] = {
 }
 
 
+# continuous severity value per (transform, param), used to supervise the
+# auxiliary severity head during training. Values are a judgment call about
+# roughly how disruptive each setting is in the real world (e.g. quality=30
+# JPEG is much more damaging than quality=90), not derived from any formula.
+SEVERITY_VALUE = {
+    "jpeg": {90: 0.15, 70: 0.40, 50: 0.65, 30: 0.90},
+    "blur": {0.5: 0.20, 1.0: 0.50, 2.0: 0.90},
+    "resize": {0.5: 0.40, 0.25: 0.80},
+    "noise": {0.02: 0.20, 0.05: 0.50, 0.10: 0.90},
+    "color_jitter": {0.20: 0.30},
+    "crop": {0.80: 0.30},
+}
+
+
 @dataclass
 class AppliedTransform:
     name: str
@@ -101,20 +115,31 @@ class AppliedTransform:
     severity_rank: int
 
 
-def random_train_augment(img: Image.Image, max_stack: int = 2) -> Image.Image:
+def random_train_augment(img: Image.Image, max_stack: int = 2):
     """Training-time augmentation: apply 0-max_stack random transforms stacked,
     matching how images actually get corrupted in the wild (e.g. resized THEN
-    re-compressed on repost). Roughly half the time apply nothing, so the model
-    also sees clean images."""
+    re-compressed on repost). Roughly 15% of the time apply nothing, so the
+    model also sees clean images.
+
+    Returns (transformed_image, dominant_transform_name, severity_target)
+    -- the free supervision labels for the auxiliary distortion head. When
+    multiple transforms are stacked, the "dominant" one and the severity
+    target are both taken from whichever single transform is most severe,
+    since a stack is at least as disruptive as its worst component."""
     if random.random() < 0.15:
-        return img
+        return img, "clean", 0.0
+
     n = random.randint(1, max_stack)
     names = random.sample(list(TRANSFORM_GRID.keys()), k=min(n, len(TRANSFORM_GRID)))
     out = img
+    applied = []
     for name in names:
         param = random.choice(TRANSFORM_GRID[name])
         out = APPLY_FN[name](out, param)
-    return out
+        applied.append((name, SEVERITY_VALUE[name][param]))
+
+    dominant_name, severity_target = max(applied, key=lambda t: t[1])
+    return out, dominant_name, severity_target
 
 
 def sweep_single_transforms(img: Image.Image):

@@ -41,11 +41,21 @@ def run_sweep(checkpoint: str, data_dir: str, out_csv: str, max_images: int = No
 
     items = load_labeled_images(data_dir)
     if max_images:
-        items = items[:max_images]
+        # balance per class -- otherwise this just takes the first N items,
+        # which (given load_labeled_images lists all real images before any
+        # aigc images) can silently produce an all-one-class sample with
+        # meaningless "accuracy" and undefined AUC.
+        by_label = {0: [], 1: []}
+        for p, l in items:
+            by_label[l].append((p, l))
+        per_class = max_images // 2
+        items = by_label[0][:per_class] + by_label[1][:per_class]
+        print(f"balanced sample: {len(items)} images ({per_class} per class)")
 
     rows = []
     errors = []  # for the error analysis note
-    for path, label in items:
+    total = len(items)
+    for i, (path, label) in enumerate(items):
         img = Image.open(path).convert("RGB")
         for applied, transformed in sweep_single_transforms(img):
             pred, severity = score_image(model, clip_embedder, transformed, device)
@@ -61,6 +71,8 @@ def run_sweep(checkpoint: str, data_dir: str, out_csv: str, max_images: int = No
                     "transform": applied.name, "param": applied.param,
                     "error_type": "false_positive" if label == 0 else "false_negative",
                 })
+        if (i + 1) % 10 == 0 or (i + 1) == total:
+            print(f"{i+1}/{total} images swept (each image = clean + every transform x severity)")
 
     df = pd.DataFrame(rows)
     summary = (

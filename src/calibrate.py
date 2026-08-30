@@ -79,12 +79,70 @@ if __name__ == "__main__":
     ap.add_argument("--data_dir", required=True)
     ap.add_argument("--target_fpr", type=float, default=0.05)
     ap.add_argument("--out", default="checkpoints/thresholds.json")
+    ap.add_argument("--max_images", type=int, default=500,
+                     help="cap total images scored, balanced per class (default 500 -- "
+                          "each image gets scored 4x, so this is 500x4=2000 CLIP passes)")
     args = ap.parse_args()
 
-    # NOTE: wire this up to your real val-set inference loop once you have
-    # trained weights -- this script defines the calibration logic and is
-    # unit-tested against synthetic scores in tests/test_pipeline_smoke.py.
-    print(
-        "calibrate_thresholds() is ready -- run it with (scores, severities, labels) "
-        "arrays produced by scoring your validation split through the trained model."
+    import glob
+    import os
+    import random
+    import numpy as np
+    import torch
+    from PIL import Image
+    from infer import load_model, score_image
+    from clip_features import ClipEmbedder
+    from augment import sweep_single_transforms
+
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    model = load_model(args.checkpoint, device)
+    clip_embedder = ClipEmbedder(device=device)
+
+    items = []
+    for label, sub in [(0, "real"), (1, "aigc")]:
+        for ext in ("*.jpg", "*.jpeg", "*.png"):
+            for p in glob.glob(os.path.join(args.data_dir, sub, ext)):
+                items.append((p, label))
+    if not items:
+        raise SystemExit(f"no images found under {args.data_dir}")
+
+    if args.max_images:
+        # cap total, balanced per class, so we don't accidentally queue up
+        # tens of thousands of CLIP forward passes on a folder that still
+        # holds a full unsubsampled dataset
+        by_label = {0: [], 1: []}
+        for p, l in items:
+            by_label[l].append((p, l))
+        per_class = args.max_images // 2
+        items = by_label[0][:per_class] + by_label[1][:per_class]
+        print(f"capped to {len(items)} images ({per_class} per class)")
+
+    # Score each image at a MIX of corruption levels, not just clean --
+    # otherwise the model (correctly) predicts low severity for nearly every
+    # image and the medium/high buckets never get enough real examples to
+    # calibrate against. This mirrors what eval_robustness.py does per image.
+    print(f"scoring {len(items)} images across clean + corrupted variants for calibration...")
+    scores, severities, labels = [], [], []
+    for i, (path, label) in enumerate(items):
+        img = Image.open(path).convert("RGB")
+        sweep = list(sweep_single_transforms(img))
+        # one clean pass + a few random corrupted variants per image, so the
+        # calibration set spans the same corruption range the model will
+        # actually see in the wild, without the full 24x-per-image cost of
+        # the complete robustness sweep.
+        sampled = [sweep[0]] + random.sample(sweep[1:], k=min(3, len(sweep) - 1))
+        for applied, transformed in sampled:
+            pred, severity = score_image(model, clip_embedder, transformed, device)
+            scores.append(pred)
+            severities.append(severity)
+            labels.append(label)
+        if (i + 1) % 200 == 0 or (i + 1) == len(items):
+            print(f"{i+1}/{len(items)} images scored")
+
+    table = calibrate_thresholds(
+        np.array(scores), np.array(severities), np.array(labels), target_fpr=args.target_fpr
     )
+    os.makedirs(os.path.dirname(args.out), exist_ok=True)
+    table.save(args.out)
+    print(f"thresholds by estimated-severity bucket: {table.thresholds}")
+    print(f"saved to {args.out}")

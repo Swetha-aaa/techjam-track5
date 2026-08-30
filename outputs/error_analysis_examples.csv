@@ -1,0 +1,28 @@
+path,true_label,pred_score,transform,param,error_type,confidence_of_error
+data/val\aigc\106 (7).jpg,1,8.962291030911729e-05,resize,0.5,false_negative,0.9999103770896909
+data/val\aigc\102 (4).jpg,1,0.0002790674916468,blur,1.0,false_negative,0.9997209325083533
+data/val\aigc\101 (7).jpg,1,0.0002831813471857,blur,1.0,false_negative,0.9997168186528143
+data/val\aigc\105 (6).jpg,1,0.0002987383923027,resize,0.5,false_negative,0.9997012616076973
+data/val\aigc\106 (9).jpg,1,0.0004917063633911,noise,0.05,false_negative,0.9995082936366089
+data/val\aigc\100.jpg,1,0.0005104466690681,noise,0.02,false_negative,0.9994895533309319
+data/val\aigc\0 (5).jpg,1,0.0019348559435456,crop,0.8,false_negative,0.9980651440564544
+data/val\aigc\1 (8).jpg,1,0.0022675357758998,crop,0.8,false_negative,0.9977324642241002
+data/val\aigc\101 (7).jpg,1,0.0034600314684212,jpeg,30.0,false_negative,0.9965399685315788
+data/val\real\0007.jpg,0,0.9896745085716248,blur,2.0,false_positive,0.9896745085716248
+data/val\aigc\103 (8).jpg,1,0.0119539489969611,jpeg,30.0,false_negative,0.9880460510030389
+data/val\real\0007 (9).jpg,0,0.978328824043274,resize,0.25,false_positive,0.978328824043274
+data/val\real\0009 (10).jpg,0,0.9737009406089784,jpeg,50.0,false_positive,0.9737009406089784
+data/val\real\0004.jpg,0,0.9605501294136048,color_jitter,0.2,false_positive,0.9605501294136048
+data/val\real\0007.jpg,0,0.958668053150177,resize,0.25,false_positive,0.958668053150177
+data/val\real\0007 (9).jpg,0,0.9582549333572388,jpeg,30.0,false_positive,0.9582549333572388
+data/val\aigc\10 (6).jpg,1,0.0598683133721351,clean,0.0,false_negative,0.940131686627865
+data/val\aigc\100 (7).jpg,1,0.0679670572280883,color_jitter,0.2,false_negative,0.9320329427719117
+data/val\aigc\106 (3).jpg,1,0.0995464399456977,color_jitter,0.2,false_negative,0.9004535600543023
+data/val\real\0007 (10).jpg,0,0.8676954507827759,color_jitter,0.2,false_positive,0.8676954507827759
+data/val\real\0008 (3).jpg,0,0.7282240390777588,clean,0.0,false_positive,0.7282240390777588
+data/val\aigc\102 (2).jpg,1,0.2785191535949707,clean,0.0,false_negative,0.7214808464050293
+data/val\real\0005 (4).jpg,0,0.7201933264732361,blur,2.0,false_positive,0.7201933264732361
+data/val\real\0004 (5).jpg,0,0.7151985168457031,noise,0.02,false_positive,0.7151985168457031
+data/val\real\0001 (3).jpg,0,0.6663063764572144,clean,0.0,false_positive,0.6663063764572144
+data/val\real\0005 (4).jpg,0,0.6168984174728394,crop,0.8,false_positive,0.6168984174728394
+data/val\real\0004 (10).jpg,0,0.6096921563148499,noise,0.02,false_positive,0.6096921563148499
