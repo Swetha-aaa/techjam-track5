@@ -47,7 +47,7 @@ def calibrate_thresholds(
     severities: np.ndarray,
     labels: np.ndarray,
     target_fpr: float = 0.05,
-    fn_cost_weight: float = 3.0,
+    fn_cost_weight: float = 1.5,
 ) -> CalibrationTable:
     """For each severity bucket, pick the threshold that minimizes a
     cost-weighted combination of false positives and false negatives, rather
@@ -172,3 +172,24 @@ if __name__ == "__main__":
     table.save(args.out)
     print(f"thresholds by estimated-severity bucket: {table.thresholds}")
     print(f"saved to {args.out}")
+
+    # sanity check: show the actual confusion matrix these thresholds produce
+    # on this same calibration data, so an extreme fn_cost_weight doesn't
+    # silently produce a degenerate "flag everything" threshold table.
+    scores_arr, severities_arr, labels_arr = np.array(scores), np.array(severities), np.array(labels)
+    bucket_idx = np.minimum((severities_arr * 3).astype(int), 2)
+    from calibrate import BUCKET_NAMES
+    thresholds_per_row = np.array([table.thresholds[BUCKET_NAMES[b]] for b in bucket_idx])
+    preds = (scores_arr > thresholds_per_row).astype(int)
+
+    tp = ((preds == 1) & (labels_arr == 1)).sum()
+    fp = ((preds == 1) & (labels_arr == 0)).sum()
+    fn = ((preds == 0) & (labels_arr == 1)).sum()
+    tn = ((preds == 0) & (labels_arr == 0)).sum()
+    print(f"\nconfusion matrix at these thresholds (on this same calibration data):")
+    print(f"  TP={tp}  FP={fp}  FN={fn}  TN={tn}")
+    print(f"  false positive rate: {fp/(fp+tn) if (fp+tn) else 0:.3f}")
+    print(f"  false negative rate: {fn/(fn+tp) if (fn+tp) else 0:.3f}")
+    if fp / max(fp + tn, 1) > 0.5:
+        print("  WARNING: over half of real images are being flagged -- fn_cost_weight is likely too high, "
+              "consider a lower value (e.g. 1.5) and rerun.")

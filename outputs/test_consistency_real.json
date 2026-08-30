@@ -1,0 +1,132 @@
+[
+  {
+    "image_path": "data/val/real\\0000 (10).jpg",
+    "pred": 0.011349369771778584,
+    "threshold_used": 0.17751942574977875,
+    "flagged_for_review": false,
+    "consistency_volatility": 0.005027336783525387,
+    "consistency_perturbed_scores": [
+      0.003330629551783204,
+      0.01143399067223072,
+      0.0001406551746185869,
+      0.0006433614762499928
+    ]
+  },
+  {
+    "image_path": "data/val/real\\0000 (2).jpg",
+    "pred": 0.0015805057482793927,
+    "threshold_used": 0.17751942574977875,
+    "flagged_for_review": false,
+    "consistency_volatility": 0.010690813738661273,
+    "consistency_perturbed_scores": [
+      0.0010084804380312562,
+      0.026958653703331947,
+      0.00041369174141436815,
+      0.01653416082262993
+    ]
+  },
+  {
+    "image_path": "data/val/real\\0000 (3).jpg",
+    "pred": 0.0027734425384551287,
+    "threshold_used": 0.17751942574977875,
+    "flagged_for_review": false,
+    "consistency_volatility": 0.00343422168361546,
+    "consistency_perturbed_scores": [
+      0.0018138454761356115,
+      0.009607809595763683,
+      0.00014108690083958209,
+      0.0006177753675729036
+    ]
+  },
+  {
+    "image_path": "data/val/real\\0000 (4).jpg",
+    "pred": 0.0020567607134580612,
+    "threshold_used": 0.17751942574977875,
+    "flagged_for_review": false,
+    "consistency_volatility": 0.010132501809813555,
+    "consistency_perturbed_scores": [
+      0.0003131437988486141,
+      0.026802273467183113,
+      0.00028938977629877627,
+      0.004291301593184471
+    ]
+  },
+  {
+    "image_path": "data/val/real\\0000 (5).jpg",
+    "pred": 0.008425707928836346,
+    "threshold_used": 0.17751942574977875,
+    "flagged_for_review": false,
+    "consistency_volatility": 0.004438204208762436,
+    "consistency_perturbed_scores": [
+      0.013741874136030674,
+      0.0015925136394798756,
+      0.0022886653896421194,
+      0.007316105533391237
+    ]
+  },
+  {
+    "image_path": "data/val/real\\0000 (6).jpg",
+    "pred": 0.00013140705414116383,
+    "threshold_used": 0.17751942574977875,
+    "flagged_for_review": false,
+    "consistency_volatility": 0.004040750586066553,
+    "consistency_perturbed_scores": [
+      2.4144941562553868e-05,
+      0.010189640335738659,
+      3.5099485103273764e-05,
+      0.0001640011469135061
+    ]
+  },
+  {
+    "image_path": "data/val/real\\0000 (7).jpg",
+    "pred": 3.4047538065351546e-05,
+    "threshold_used": 0.17751942574977875,
+    "flagged_for_review": false,
+    "consistency_volatility": 0.0001141414586313712,
+    "consistency_perturbed_scores": [
+      2.0078579836990684e-05,
+      0.0003025020705536008,
+      8.314397746289615e-06,
+      9.855983989837114e-06
+    ]
+  },
+  {
+    "image_path": "data/val/real\\0000 (8).jpg",
+    "pred": 0.01762576214969158,
+    "threshold_used": 0.17751942574977875,
+    "flagged_for_review": false,
+    "consistency_volatility": 0.006890500065290787,
+    "consistency_perturbed_scores": [
+      0.015157654881477356,
+      0.008758646436035633,
+      0.0016236742958426476,
+      0.0005785145331174135
+    ]
+  },
+  {
+    "image_path": "data/val/real\\0000 (9).jpg",
+    "pred": 0.3879380524158478,
+    "threshold_used": 0.17751942574977875,
+    "flagged_for_review": false,
+    "consistency_volatility": 0.14377677719722093,
+    "consistency_perturbed_scores": [
+      0.2162647396326065,
+      0.007633185014128685,
+      0.00899040699005127,
+      0.10147468000650406
+    ]
+  },
+  {
+    "image_path": "data/val/real\\0000.jpg",
+    "pred": 0.004935020115226507,
+    "threshold_used": 0.17751942574977875,
+    "flagged_for_review": false,
+    "consistency_volatility": 0.0017375187763638042,
+    "consistency_perturbed_scores": [
+      0.0030232840217649937,
+      0.0027342038229107857,
+      0.0002739067713264376,
+      0.0004736598930321634
+    ]
+  }
+]

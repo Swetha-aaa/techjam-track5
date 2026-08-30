@@ -4,7 +4,8 @@ REQUIRED submission entrypoint per the problem statement:
    score for each image ... JSON file containing image_path and pred."
 
     python src/infer.py --image_dir path/to/images --checkpoint checkpoints/best.pt \
-        --out outputs/predictions.json [--calibrate checkpoints/thresholds.json]
+        --out outputs/predictions.json [--calibrate checkpoints/thresholds.json] \
+        [--consistency]
 """
 import argparse
 import glob
@@ -14,6 +15,8 @@ import os
 import numpy as np
 import torch
 from PIL import Image
+
+from consistency import perturbation_consistency
 
 
 def load_model(checkpoint_path: str, device: str):
@@ -45,6 +48,10 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--calibrate", default=None, help="optional thresholds.json from calibrate.py")
     ap.add_argument("--max_images", type=int, default=None, help="optional cap, for quick tests")
+    ap.add_argument("--consistency", action="store_true",
+                     help="run test-time re-perturbation consistency check (extra forward passes per image, slow on CPU)")
+    ap.add_argument("--n_perturbations", type=int, default=4,
+                     help="number of re-perturbations for the consistency check (only used with --consistency)")
     args = ap.parse_args()
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -74,6 +81,24 @@ def main():
         if calib is not None:
             entry["threshold_used"] = calib.threshold_for(severity)
             entry["flagged_for_review"] = abs(pred - 0.5) < 0.1  # low-confidence band
+
+        if args.consistency:
+            # reuse the already-computed pred as base_score to avoid a duplicate
+            # forward pass; only the perturbed variants need fresh inference.
+            def score_fn(pil_img, _cache={"first_call": True}):
+                if _cache["first_call"]:
+                    _cache["first_call"] = False
+                    return pred
+                p_score, _ = score_image(model, clip_embedder, pil_img, device)
+                return p_score
+
+            cr = perturbation_consistency(img, score_fn, n_perturbations=args.n_perturbations)
+            entry["consistency_volatility"] = cr.volatility
+            entry["consistency_perturbed_scores"] = cr.perturbed_scores
+            # NOTE: this hypothesis (real photos = lower volatility) is unvalidated
+            # on real data per consistency.py's own docstring -- reporting the raw
+            # signal here, not folding it into flagged_for_review until it's checked.
+
         results.append(entry)
         if (i + 1) % 20 == 0 or (i + 1) == total:
             print(f"{i+1}/{total} images scored")
