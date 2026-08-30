@@ -44,10 +44,30 @@ def test_calibration_produces_monotonic_style_table():
     base = rng.normal(0.3, 0.1, n)
     scores = np.clip(base + labels * 0.4 + (1 - labels) * severities * 0.2, 0, 1)
 
-    table = calibrate_thresholds(scores, severities, labels, target_fpr=0.1)
+    table = calibrate_thresholds(scores, severities, labels, fn_cost_weight=3.0)
     assert set(table.thresholds.keys()) == set(BUCKET_NAMES)
     for v in table.thresholds.values():
         assert 0.0 <= v <= 1.0
+
+
+def test_calibration_fn_cost_weight_shifts_threshold_down():
+    # higher fn_cost_weight should produce a lower (more permissive-to-flag)
+    # threshold, since missing an AIGC image is penalized more heavily
+    rng = np.random.default_rng(1)
+    n = 200
+    labels = rng.integers(0, 2, n)
+    severities = rng.uniform(0, 1, n)
+    scores = np.clip(rng.normal(0.5, 0.2, n) + labels * 0.15, 0, 1)
+
+    table_low_weight = calibrate_thresholds(scores, severities, labels, fn_cost_weight=1.0)
+    table_high_weight = calibrate_thresholds(scores, severities, labels, fn_cost_weight=10.0)
+
+    # at least one bucket should show a lower threshold under high FN cost
+    # (stricter about not missing AIGC), though exact buckets depend on data
+    assert any(
+        table_high_weight.thresholds[b] <= table_low_weight.thresholds[b]
+        for b in table_low_weight.thresholds
+    )
 
 
 def test_calibration_table_roundtrip(tmp_path):

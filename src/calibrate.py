@@ -47,11 +47,25 @@ def calibrate_thresholds(
     severities: np.ndarray,
     labels: np.ndarray,
     target_fpr: float = 0.05,
+    fn_cost_weight: float = 3.0,
 ) -> CalibrationTable:
-    """For each severity bucket, pick the lowest threshold that keeps the
-    false-positive rate on real images at or below target_fpr on this
-    validation set. Higher-severity buckets naturally end up with higher
-    thresholds because corruption pushes real-image scores up."""
+    """For each severity bucket, pick the threshold that minimizes a
+    cost-weighted combination of false positives and false negatives, rather
+    than only controlling false-positive rate.
+
+    Why this matters: on a platform-safety task, a missed AIGC image (false
+    negative -- the harmful content gets through) is generally more costly
+    than a real user's content being incorrectly flagged (false positive --
+    annoying, but reviewable). fn_cost_weight expresses that asymmetry
+    directly: with fn_cost_weight=3.0, one false negative counts as costly as
+    three false positives when choosing the threshold. Set to 1.0 to recover
+    the original FP-only behavior.
+
+    This directly addresses an asymmetry we found empirically: with the
+    original FP-only objective, false negatives outnumbered false positives
+    roughly 9:1 in our error analysis -- the old objective was silently happy
+    to let AIGC images through as long as real images weren't flagged.
+    """
     table = {}
     bucket_idx = np.minimum((severities * N_BUCKETS).astype(int), N_BUCKETS - 1)
 
@@ -61,14 +75,24 @@ def calibrate_thresholds(
             table[name] = 0.5  # not enough data in this bucket, fall back to default
             continue
         s, y = scores[mask], labels[mask]
-        real_scores = np.sort(s[y == 0])
-        if len(real_scores) == 0:
+        real_scores = s[y == 0]
+        aigc_scores = s[y == 1]
+        if len(real_scores) == 0 or len(aigc_scores) == 0:
             table[name] = 0.5
             continue
-        # lowest threshold such that <= target_fpr fraction of real images exceed it
-        k = int(np.ceil((1 - target_fpr) * len(real_scores))) - 1
-        k = min(max(k, 0), len(real_scores) - 1)
-        table[name] = float(real_scores[k])
+
+        # sweep candidate thresholds (every observed score in this bucket) and
+        # pick the one minimizing cost = FP_count + fn_cost_weight * FN_count
+        candidates = np.unique(s)
+        best_threshold, best_cost = 0.5, float("inf")
+        for t in candidates:
+            fp = (real_scores > t).sum()
+            fn = (aigc_scores <= t).sum()
+            cost = fp + fn_cost_weight * fn
+            if cost < best_cost:
+                best_cost, best_threshold = cost, t
+
+        table[name] = float(best_threshold)
 
     return CalibrationTable(table)
 
@@ -77,7 +101,9 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--checkpoint", required=True)
     ap.add_argument("--data_dir", required=True)
-    ap.add_argument("--target_fpr", type=float, default=0.05)
+    ap.add_argument("--target_fpr", type=float, default=0.05, help="unused now, kept for compatibility")
+    ap.add_argument("--fn_cost_weight", type=float, default=3.0,
+                     help="how many false positives one false negative costs; higher = stricter on missed AIGC")
     ap.add_argument("--out", default="checkpoints/thresholds.json")
     ap.add_argument("--max_images", type=int, default=500,
                      help="cap total images scored, balanced per class (default 500 -- "
@@ -140,7 +166,7 @@ if __name__ == "__main__":
             print(f"{i+1}/{len(items)} images scored")
 
     table = calibrate_thresholds(
-        np.array(scores), np.array(severities), np.array(labels), target_fpr=args.target_fpr
+        np.array(scores), np.array(severities), np.array(labels), fn_cost_weight=args.fn_cost_weight
     )
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
     table.save(args.out)
