@@ -1,0 +1,26 @@
+[
+  {
+    "image_path": "data/novel_demo\\ai_gemini_generated.jpg",
+    "pred": 0.951607346534729,
+    "threshold_used": 0.17751942574977875,
+    "flagged_for_review": false
+  },
+  {
+    "image_path": "data/novel_demo\\ai_generated_portrait.jpg",
+    "pred": 0.7821831703186035,
+    "threshold_used": 0.17751942574977875,
+    "flagged_for_review": false
+  },
+  {
+    "image_path": "data/novel_demo\\my_cupboard_photo.jpeg",
+    "pred": 0.0004406205262057483,
+    "threshold_used": 0.009169094264507294,
+    "flagged_for_review": false
+  },
+  {
+    "image_path": "data/novel_demo\\my_desk_photo.jpeg",
+    "pred": 0.008053024299442768,
+    "threshold_used": 0.009169094264507294,
+    "flagged_for_review": false
+  }
+]

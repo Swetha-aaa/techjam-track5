@@ -29,6 +29,23 @@ image -> [CLIP ViT-L/14 branch (frozen, via open_clip)] -\
 
 Final Score = 0.5 × AUC_clean + 0.5 × AUC_robust, per the challenge spec (`scripts/compute_final_score.py`).
 
+## Quickstart (for judges)
+
+```powershell
+pip install -r requirements.txt
+python src/infer.py --image_dir path/to/any/images --checkpoint checkpoints/best.pt \
+    --out outputs/predictions.json --calibrate checkpoints/thresholds.json
+```
+
+`checkpoints/best.pt` (trained weights) and `checkpoints/thresholds.json` (calibrated severity-bucket thresholds) are committed in this repo — no training or calibration required to reproduce a prediction on new images. The first run downloads CLIP ViT-L/14 weights via `open_clip` (one-time, needs network access); everything after that runs offline. Output is the required `[{"image_path": ..., "pred": ...}]` JSON format, `pred` being the AIGC probability for each image.
+
+To reproduce the reported Final Scores from scratch:
+```powershell
+python src/eval_robustness.py --checkpoint checkpoints/best.pt --data_dir data/val --out outputs/robustness_matrix.csv
+python scripts/compute_final_score.py --matrix outputs/robustness_matrix.csv --name CIFAKE
+```
+(CIFAKE data isn't included in this repo due to size — see `scripts/prepare_data.py` for how to fetch and organize it into `data/{train,val}/{real,aigc}`.)
+
 See `DEVPOST_WRITEUP.md` for the full calibration sweep, the consistency-check validation, and the error-taxonomy analysis. One headline finding: on CIFAKE, 94.4% of failing images are wrong *only* after a corruption is applied (a genuine robustness gap); on SID_Set, 66.7% of failing images are already wrong on the clean, unperturbed image (a cross-generator generalization gap, not a robustness one) — two different failure modes that need two different fixes, not one severity-calibration knob.
 
 ## Repo layout
@@ -118,4 +135,4 @@ python scripts/classify_failure_origin.py --errors outputs/robustness_matrix_cro
 
 - The CLIP branch is trained on clean, precomputed embeddings only — it never sees a corrupted image directly during training, only the SRM branch does. Live CLIP recomputation on every augmented sample was judged too slow for this CPU-only timeline.
 - Primary training data (CIFAKE) is single-generator and 32×32 resolution, which measurably distorts robustness numbers relative to real-resolution, cross-generator data (see the SID_Set comparison in `DEVPOST_WRITEUP.md`).
-- The test-time consistency check (`consistency.py`) is validated on a small sample so far — reported as an exploratory secondary signal, not yet folded into the final decision logic.
+- The test-time consistency check (`consistency.py`) achieves ~94% pairwise separability on a validated 40-per-class sample — a strong secondary signal, but not yet folded into the final decision logic.
